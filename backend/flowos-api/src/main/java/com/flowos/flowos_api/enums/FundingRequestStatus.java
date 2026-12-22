@@ -5,5 +5,6 @@ public enum FundingRequestStatus {
     BIDS_RECEIVED,
     FUNDED,
     CLOSED,
-    REJECTED
+    REJECTED,
+    CANCELLED
 }

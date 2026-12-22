@@ -1,5 +1,6 @@
 package com.flowos.flowos_api.controller;
 
+import com.flowos.flowos_api.dto.BidSettlementResponse;
 import com.flowos.flowos_api.dto.CreateBidRequest;
 import com.flowos.flowos_api.dto.CreateFundingRequest;
 import com.flowos.flowos_api.dto.FundingRequestResponse;
@@ -10,13 +11,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.CorsConfigurationSource;
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.List;
 
@@ -43,8 +40,8 @@ public class FundingRequestController {
     }
 
     @PostMapping("/{id}/bids/{bidId}/accept")
-    @Operation(summary = "Accept winning bid (credits net payout into cash ledger)")
-    public ResponseEntity<FundingRequestResponse> acceptBid(
+    @Operation(summary = "Accept winning bid and atomically credit net payout into company cash balance")
+    public ResponseEntity<BidSettlementResponse> acceptBid(
             @PathVariable Long id,
             @PathVariable Long bidId) {
         return ResponseEntity.ok(fundingRequestService.acceptBid(id, bidId));
@@ -76,17 +73,4 @@ public class FundingRequestController {
     public ResponseEntity<String> deleteRequest(@PathVariable Long id) {
         return ResponseEntity.ok(fundingRequestService.deleteRequest(id));
     }
-
-    /*@Bean
-    public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
-        configuration.setAllowCredentials(true);
-
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
-        return source;
-    }*/
 }
