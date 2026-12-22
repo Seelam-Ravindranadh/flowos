@@ -28,7 +28,6 @@ import {
   Cell,
   Pie,
   PieChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -41,16 +40,23 @@ import { KpiCard } from "../components/ui/KpiCard";
 import { ScoreRing } from "../components/ui/ScoreRing";
 import { PageHeader } from "../components/ui/PageHeader";
 import { ChartTooltip } from "../components/ui/ChartTooltip";
-
-import { AiPill, InsightCard } from "../components/InsightCard";
-
-
-
+import { AiPill } from "../components/InsightCard";
 import { fmtINR } from "../lib/format";
 
 /* -------------------------------------------------------------------------- */
-/* Sparkline Generator                                                        */
+/* Palette Constants & Sparkline Generator                                    */
 /* -------------------------------------------------------------------------- */
+
+const CATEGORY_COLORS: Record<string, string> = {
+  TECHNOLOGY: "#1E78FF",
+  SOFTWARE: "#1E78FF",
+  PAYROLL: "#10B981",
+  MARKETING: "#F59E0B",
+  OPERATIONS: "#06B6D4",
+  RENT: "#8B5CF6",
+  UTILITIES: "#EC4899",
+  OTHER: "#64748B",
+};
 
 const spark = (seed: number, n = 12) =>
   Array.from({ length: n }, (_, i) => ({
@@ -58,7 +64,7 @@ const spark = (seed: number, n = 12) =>
   }));
 
 /* -------------------------------------------------------------------------- */
-/* Dashboard                                                                  */
+/* Dashboard Component                                                        */
 /* -------------------------------------------------------------------------- */
 
 interface DashboardProps {
@@ -68,48 +74,56 @@ interface DashboardProps {
 export default function Dashboard({ onNavigate }: DashboardProps) {
   const { dashboard, loading, error } = useDashboard();
 
-if (loading) {
-    return <h2>Loading...</h2>;
-}
+  if (loading) {
+    return (
+      <div className="flex h-96 items-center justify-center">
+        <p className="text-sm font-medium text-slate-500">Reconciling ledger data...</p>
+      </div>
+    );
+  }
 
-if (error) {
-    return <h2>{error}</h2>;
-}
+  if (error) {
+    return (
+      <div className="rounded-xl border border-danger-200 bg-danger-50 p-6 text-danger-700">
+        <h3 className="font-semibold">Unable to load dashboard</h3>
+        <p className="mt-1 text-sm">{error}</p>
+      </div>
+    );
+  }
 
-if (!dashboard) {
-    return <h2>No Dashboard Data</h2>;
-}
+  if (!dashboard) {
+    return (
+      <div className="rounded-xl border border-slate-200 p-6 text-slate-500">
+        <h3>No Dashboard Data Available</h3>
+      </div>
+    );
+  }
 
-const insights = [
-    "Revenue increased 18.6%",
-    "Cash runway is healthy",
-    "3 invoices overdue"
-];
-const summary = dashboard.summary;
-const cashFlowSeries = dashboard.cashFlow;
-const revenueSeries = dashboard.revenueProfit;
-const expenseBreakdown = dashboard.expenseBreakdown;
-const receivableAging = dashboard.receivableAging;
-const invoices = dashboard.recentInvoices;
-const fundingRequests = dashboard.fundingRequests;
-const businessHealth = dashboard.businessHealth;
+  const {
+    summary,
+    cashFlow: cashFlowSeries,
+    revenueProfit: revenueSeries,
+    expenseBreakdown,
+    receivableAging,
+    recentInvoices: invoices,
+    fundingRequests,
+    businessHealth,
+  } = dashboard;
+
   return (
     <div className="space-y-6">
-
       {/* ------------------------------------------------------------------ */}
       {/* Page Header                                                        */}
       {/* ------------------------------------------------------------------ */}
-
       <PageHeader
         title="Financial Dashboard"
-        subtitle="Aurora Textiles Pvt Ltd · Live cash position, forecast and AI recommendations"
+        subtitle="FlowOS Live Operating Ledger · Cash position, forecasts and analytics"
         badge={<AiPill>Flow AI Active</AiPill>}
         actions={
           <>
             <Button variant="secondary" size="sm" icon={<Calendar size={14} />}>
               Last 30 Days
             </Button>
-
             <Button
               size="sm"
               icon={<Plus size={14} />}
@@ -124,7 +138,6 @@ const businessHealth = dashboard.businessHealth;
       {/* ------------------------------------------------------------------ */}
       {/* KPI Cards                                                          */}
       {/* ------------------------------------------------------------------ */}
-
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
@@ -134,58 +147,65 @@ const businessHealth = dashboard.businessHealth;
         <KpiCard
           label="Cash Available"
           value={fmtINR(summary.cashBalance)}
-          delta={8.2}
-          deltaLabel="vs last month"
-          tone="brand"
+          delta={summary.cashBalance >= 0 ? 8.2 : -15.4}
+          deltaLabel="Reconciled Ledger"
+          tone={summary.cashBalance >= 0 ? "brand" : "danger"}
           icon={<Wallet size={18} />}
           spark={spark(1).map((d) => d.value)}
         />
 
         <KpiCard
           label="Working Capital"
-          value={fmtINR(
-                 summary.totalReceivables -
-                 summary.totalPayables
-                 )}
+          value={fmtINR(summary.totalReceivables - summary.totalPayables)}
           delta={12.4}
-          deltaLabel="+₹46L MoM"
+          deltaLabel="Receivables vs Payables"
           tone="accent"
           icon={<TrendingUp size={18} />}
           spark={spark(2).map((d) => d.value)}
         />
 
         <KpiCard
-          label="Revenue (MTD)"
+          label="Total Revenue"
           value={fmtINR(summary.totalRevenue)}
-          delta={5.1}
-          deltaLabel="vs target ₹3.1Cr"
+          delta={summary.revenueGrowth}
+          deltaLabel={`+${summary.revenueGrowth.toFixed(1)}% MoM`}
           tone="success"
           icon={<ArrowUpRight size={18} />}
           spark={spark(3).map((d) => d.value)}
         />
 
+
+
         <KpiCard
-          label="Outstanding Invoices"
-          value={summary.overdueInvoices.toString()}
-          delta={-3.2}
-          deltaLabel={fmtINR(summary.totalReceivables, { compact: true })}
+          label="Outstanding Receivables"
+          value={fmtINR(summary.totalReceivables)}
+          delta={summary.overdueInvoices > 0 ? -summary.overdueInvoices : 0}
+          deltaLabel={`${summary.overdueInvoices} overdue invoices`}
           tone="warning"
           icon={<FileText size={18} />}
           spark={spark(4).map((d) => d.value)}
         />
+        <KpiCard
+          label="Open Receivables"
+          value={fmtINR(summary.totalReceivables, { compact: true })}
+          delta={summary.overdueInvoices}
+          deltaLabel={`${summary.overdueInvoices} overdue`}
+          tone="warning"
+          icon={<FileText size={18} />}
+          spark={spark(4).map((d) => d.value)}
+        />
+
       </motion.div>
 
       {/* ------------------------------------------------------------------ */}
       {/* Cash Flow + Business Health                                        */}
       {/* ------------------------------------------------------------------ */}
-
       <div className="grid gap-4 lg:grid-cols-3">
-
         {/* Cash Flow Chart */}
         <Card className="lg:col-span-2">
           <CardHeader
             title="Cash Position & Forecast"
-            subtitle="30-day history + 30-day AI forecast"
+            subtitle="Trailing performance + forecast projection"
             icon={<Activity size={16} />}
             action={
               <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium dark:bg-white/5">
@@ -233,7 +253,6 @@ const businessHealth = dashboard.businessHealth;
 
                   <XAxis
                     dataKey="month"
-                    interval={6}
                     stroke="currentColor"
                     className="text-slate-400"
                     tick={{ fontSize: 10, fill: "currentColor" }}
@@ -242,10 +261,10 @@ const businessHealth = dashboard.businessHealth;
                   />
 
                   <YAxis
-                    width={48}
+                    width={56}
                     stroke="currentColor"
                     className="text-slate-400"
-                    tickFormatter={(value) => `₹${(value / 100000).toFixed(0)}L`}
+                    tickFormatter={(value) => fmtINR(value, { compact: true })}
                     tick={{ fontSize: 10, fill: "currentColor" }}
                     tickLine={false}
                     axisLine={false}
@@ -259,7 +278,6 @@ const businessHealth = dashboard.businessHealth;
                     }
                   />
 
-                  {/* Actual Balance */}
                   <Area
                     type="monotone"
                     dataKey="actual"
@@ -271,7 +289,6 @@ const businessHealth = dashboard.businessHealth;
                     activeDot={{ r: 4 }}
                   />
 
-                  {/* AI Forecast */}
                   <Area
                     type="monotone"
                     dataKey="forecast"
@@ -287,7 +304,6 @@ const businessHealth = dashboard.businessHealth;
               </ResponsiveContainer>
             </div>
 
-            {/* Legend */}
             <div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-brand-500" />
@@ -296,25 +312,22 @@ const businessHealth = dashboard.businessHealth;
 
               <span className="inline-flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-accent-500" />
-                AI Forecast
+                Forecast
               </span>
 
               <span className="ml-auto inline-flex items-center gap-2 text-danger-600 dark:text-danger-400">
                 <AlertTriangle size={13} />
-                Shortage predicted in 18 days
+                Runway: {businessHealth.cashRunway}
               </span>
             </div>
           </CardBody>
         </Card>
 
-        {/* ============================================================
-            Business Health
-        ============================================================ */}
-
+        {/* Business Health */}
         <Card>
           <CardHeader
             title="Business Health"
-            subtitle="AI composite score"
+            subtitle="Composite intelligence score"
             icon={<HeartPulse size={16} />}
             action={<AiPill>AI</AiPill>}
           />
@@ -330,7 +343,7 @@ const businessHealth = dashboard.businessHealth;
 
             <div className="mt-5 grid w-full grid-cols-2 gap-2">
               {[
-                { label: "Liquidity", value: 82, color: "#10B981" },
+                { label: "Liquidity", value: businessHealth.score > 700 ? 82 : 45, color: "#10B981" },
                 { label: "Profitability", value: 68, color: "#1E78FF" },
                 { label: "Efficiency", value: 74, color: "#06B6D4" },
                 { label: "Stability", value: 71, color: "#F59E0B" },
@@ -343,7 +356,6 @@ const businessHealth = dashboard.businessHealth;
                     <span className="text-slate-500 dark:text-slate-400">
                       {metric.label}
                     </span>
-
                     <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
                       {metric.value}
                     </span>
@@ -368,16 +380,13 @@ const businessHealth = dashboard.businessHealth;
                   size={16}
                   className="mt-0.5 text-success-600 dark:text-success-400"
                 />
-
                 <div>
                   <p className="text-[12px] font-semibold text-success-700 dark:text-success-300">
-                    AI Assessment
+                    Health Status: {businessHealth.status}
                   </p>
-
                   <p className="mt-1 text-[11.5px] leading-relaxed text-success-700/90 dark:text-success-200">
-                    Your overall financial health is strong. Cash flow remains
-                    stable, receivables are under control, and profitability is
-                    improving compared to the previous month.
+                    Cash runway is estimated at {businessHealth.cashRunway}. Receivables
+                    aging is monitored against your approved ledger limits.
                   </p>
                 </div>
               </div>
@@ -387,122 +396,16 @@ const businessHealth = dashboard.businessHealth;
       </div>
 
       {/* ------------------------------------------------------------------ */}
-      {/* AI Insights + Right Rail                                            */}
+      {/* Bottom Analytics                                                   */}
       {/* ------------------------------------------------------------------ */}
-
       <div className="grid gap-4 lg:grid-cols-3">
-
-        {/* AI Insights */}
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="AI Insights & Recommendations"
-            subtitle="Generated 12 min ago · Refreshed every hour"
-            icon={<Brain size={16} />}
-            action={<AiPill>6 New</AiPill>}
-          />
-
-          <CardBody className="space-y-3 pt-3">
-           <button
-               onClick={() => onNavigate("assistant")}
-                className="block w-full rounded-xl border border-dashed border-slate-300 py-3 text-center text-[13px] font-medium text-slate-500 transition hover:border-brand-500 hover:text-brand-600 dark:border-white/10 dark:text-slate-400 dark:hover:border-brand-400 dark:hover:text-brand-400"
-             >
-              Ask Flow AI for more recommendations →
-            </button>
-          </CardBody>
-
-          
-        </Card>
-
-        {/* ------------------------------------------------------------ */}
-        {/* Right Rail                                                   */}
-        {/* ------------------------------------------------------------ */}
-
-        <div className="space-y-4">
-
-          {/* Cash Snapshot */}
-          <Card>
-            <CardHeader title="Cash Snapshot" icon={<Landmark size={16} />} />
-
-            <CardBody className="space-y-3 pt-3">
-              <Row
-                label="Cash Available"
-                value={fmtINR(summary.cashBalance, { compact: true })}
-                tone="success"
-              />
-
-              <Row
-                 label="Expected Inflow"
-                value={fmtINR(summary.totalReceivables)}
-                tone="success"
-              />
-
-              <Row
-                  label="Expected Outflow"
-                  value={fmtINR(summary.totalPayables)}
-                  tone="success"
-              />
-
-              <div className="my-2 h-px bg-slate-200/70 dark:bg-white/5" />
-
-              <Row
-                label="Net Cash Position"
-                value={fmtINR(summary.cashBalance, { compact: true, sign: true })}
-                tone="brand"
-                bold
-              />
-            </CardBody>
-          </Card>
-
-          {/* Credit Score */}
-          <Card>
-            <CardHeader
-              title="Credit Score"
-              subtitle="FlowOS AI Scoring"
-              icon={<Shield size={16} />}
-              action={<AiPill>AI</AiPill>}
-            />
-
-            <CardBody className="flex items-center gap-4 pt-3">
-              <ScoreRing score={businessHealth.creditScore} size={104} stroke={9} />
-
-              <div className="flex-1">
-                <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                  Top 38% of your industry segment. Improving DSO to 48 days
-                  could increase your score to
-                  <span className="font-semibold text-success-600 dark:text-success-400">
-                    {" "}
-                    780
-                  </span>
-                  .
-                </p>
-
-                <button
-                  onClick={() => onNavigate("credit_score")}
-                  className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-600 transition hover:text-brand-700 dark:text-brand-400"
-                >
-                  View Credit Analysis
-                  <ArrowUpRight size={13} />
-                </button>
-              </div>
-            </CardBody>
-          </Card>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Bottom Analytics                                                    */}
-      {/* ------------------------------------------------------------------ */}
-
-      <div className="grid gap-4 lg:grid-cols-3">
-
         {/* Revenue vs Profit */}
         <Card>
           <CardHeader
             title="Revenue vs Profit"
-            subtitle="Last 6 months"
+            subtitle="Trailing 6-month performance"
             icon={<TrendingUp size={16} />}
           />
-
           <CardBody className="pt-2">
             <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -516,7 +419,6 @@ const businessHealth = dashboard.businessHealth;
                     className="text-slate-200 dark:text-white/5"
                     vertical={false}
                   />
-
                   <XAxis
                     dataKey="month"
                     tick={{ fontSize: 11, fill: "currentColor" }}
@@ -525,22 +427,23 @@ const businessHealth = dashboard.businessHealth;
                     tickLine={false}
                     axisLine={false}
                   />
-
                   <YAxis
-                    tickFormatter={(v) => `₹${v}L`}
+                    tickFormatter={(v) => fmtINR(v, { compact: true })}
                     tick={{ fontSize: 10, fill: "currentColor" }}
                     className="text-slate-400"
                     stroke="currentColor"
                     tickLine={false}
                     axisLine={false}
-                    width={42}
+                    width={52}
                   />
-
                   <Tooltip
                     cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                    content={<ChartTooltip formatter={(value) => `₹${value}L`} />}
+                    content={
+                      <ChartTooltip
+                        formatter={(value) => fmtINR(Number(value), { compact: true })}
+                      />
+                    }
                   />
-
                   <Bar
                     dataKey="revenue"
                     name="Revenue"
@@ -548,7 +451,6 @@ const businessHealth = dashboard.businessHealth;
                     radius={[5, 5, 0, 0]}
                     maxBarSize={26}
                   />
-
                   <Bar
                     dataKey="profit"
                     name="Profit"
@@ -562,19 +464,13 @@ const businessHealth = dashboard.businessHealth;
           </CardBody>
         </Card>
 
-        {/* ------------------------------------------------------------ */}
-        {/* Receivables Aging                                            */}
-        {/* ------------------------------------------------------------ */}
-
+        {/* Receivables Aging */}
         <Card>
           <CardHeader
             title="Receivables Aging"
-            subtitle={
-              fmtINR(summary.totalReceivables, { compact: true }) + " outstanding"
-            }
+            subtitle={`${fmtINR(summary.totalReceivables, { compact: true })} outstanding`}
             icon={<Receipt size={16} />}
           />
-
           <CardBody className="pt-2">
             <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -589,17 +485,15 @@ const businessHealth = dashboard.businessHealth;
                     className="text-slate-200 dark:text-white/5"
                     horizontal={false}
                   />
-
                   <XAxis
                     type="number"
-                    tickFormatter={(value) => `₹${value}L`}
+                    tickFormatter={(value) => fmtINR(value, { compact: true })}
                     tick={{ fontSize: 10, fill: "currentColor" }}
                     className="text-slate-400"
                     stroke="currentColor"
                     tickLine={false}
                     axisLine={false}
                   />
-
                   <YAxis
                     type="category"
                     dataKey="agingBucket"
@@ -610,12 +504,14 @@ const businessHealth = dashboard.businessHealth;
                     tickLine={false}
                     axisLine={false}
                   />
-
                   <Tooltip
                     cursor={{ fill: "rgba(148,163,184,0.08)" }}
-                    content={<ChartTooltip formatter={(value) => `₹${value}L`} />}
+                    content={
+                      <ChartTooltip
+                        formatter={(value) => fmtINR(Number(value), { compact: true })}
+                      />
+                    }
                   />
-
                   <Bar
                     dataKey="amount"
                     name="Outstanding"
@@ -623,60 +519,37 @@ const businessHealth = dashboard.businessHealth;
                     maxBarSize={22}
                   >
                     {receivableAging.map((item, index) => (
-                      <Cell
-                        key={item.agingBucket}
-                        fill={
-                          index === 0
-                            ? "#10B981"
-                            : index === 1
-                            ? "#1E78FF"
-                            : index === 2
-                            ? "#06B6D4"
-                            : index === 3
-                            ? "#F59E0B"
-                            : "#EF4444"
-                        }
-                      />
-                    ))}
+  <Cell
+    key={`aging-cell-${item.agingBucket || index}`}
+    fill={
+      index === 0
+        ? "#10B981"
+        : index === 1
+        ? "#1E78FF"
+        : index === 2
+        ? "#06B6D4"
+        : index === 3
+        ? "#F59E0B"
+        : "#EF4444"
+    }
+  />
+))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
             </div>
-
-            <div className="mt-3 space-y-2">
-              {receivableAging.map((item) => (
-                <div
-                  key={item.agingBucket}
-                  className="flex items-center justify-between text-[12px]"
-                >
-                  <span className="text-slate-500 dark:text-slate-400">
-                    {item.agingBucket}
-                  </span>
-
-                  <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
-                    ₹{item.amount}L
-                  </span>
-                </div>
-              ))}
-            </div>
           </CardBody>
         </Card>
 
-        {/* ------------------------------------------------------------ */}
-        {/* Expense Breakdown                                            */}
-        {/* ------------------------------------------------------------ */}
-
+        {/* Expense Breakdown */}
         <Card>
           <CardHeader
             title="Expense Breakdown"
-            subtitle="This month"
+            subtitle="Categorized outflows"
             icon={<CreditCard size={16} />}
           />
-
           <CardBody className="pt-2">
             <div className="flex items-center gap-4">
-
-              {/* Pie Chart */}
               <div className="h-[180px] w-[180px] shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -689,19 +562,20 @@ const businessHealth = dashboard.businessHealth;
                       paddingAngle={2}
                     >
                       {expenseBreakdown.map((item) => (
-                        <Cell key={item.category} fill={"green"} />
+                        <Cell
+                          key={item.category}
+                          fill={CATEGORY_COLORS[item.category] || "#64748B"}
+                        />
                       ))}
                     </Pie>
-
                     <Tooltip
-                      content={<ChartTooltip formatter={(value) => `${value}%`} />}
+                      content={<ChartTooltip formatter={(value) => fmtINR(Number(value))} />}
                     />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
 
-              {/* Legend */}
-              <div className="flex-1 space-y-3">
+              <div className="flex-1 space-y-2">
                 {expenseBreakdown.map((item) => (
                   <div
                     key={item.category}
@@ -710,13 +584,15 @@ const businessHealth = dashboard.businessHealth;
                     <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300">
                       <span
                         className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: "green" }}
+                        style={{
+                          backgroundColor:
+                            CATEGORY_COLORS[item.category] || "#64748B",
+                        }}
                       />
                       {item.category}
                     </span>
-
                     <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
-                      {item.percentage}%
+                      {item.percentage.toFixed(1)}%
                     </span>
                   </div>
                 ))}
@@ -726,16 +602,11 @@ const businessHealth = dashboard.businessHealth;
         </Card>
       </div>
 
-      {/* ---------------------------------------------------------------- */}
-      {/* Recent Invoices + Funding Requests */}
-      {/* ---------------------------------------------------------------- */}
-
+      {/* ------------------------------------------------------------------ */}
+      {/* Recent Invoices + Funding Requests                                 */}
+      {/* ------------------------------------------------------------------ */}
       <div className="grid gap-4 lg:grid-cols-2">
-
-        {/* ================================================================ */}
         {/* Recent Invoices */}
-        {/* ================================================================ */}
-
         <Card>
           <CardHeader
             title="Recent Invoices"
@@ -751,31 +622,23 @@ const businessHealth = dashboard.businessHealth;
               </Button>
             }
           />
-
           <CardBody className="pt-0">
             <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
               {invoices.slice(0, 6).map((invoice) => (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.25 }}
+                <div
+                  key={invoice.invoiceNumber}
                   className="flex items-center justify-between py-3"
                 >
-                  {/* Left */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-[12.5px] font-semibold text-slate-900 dark:text-white">
                         {invoice.invoiceNumber}
                       </span>
-
                       <StatusBadge status={invoice.status} />
                     </div>
-
                     <p className="mt-1 truncate text-[12px] text-slate-500 dark:text-slate-400">
                       {invoice.customerName}
                     </p>
-
                     <p className="text-[11px] text-slate-400">
                       Due{" "}
                       {new Date(invoice.dueDate).toLocaleDateString("en-IN", {
@@ -785,23 +648,18 @@ const businessHealth = dashboard.businessHealth;
                       })}
                     </p>
                   </div>
-
-                  {/* Right */}
                   <div className="text-right">
                     <div className="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                       {fmtINR(invoice.amount, { compact: true })}
                     </div>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
           </CardBody>
         </Card>
 
-        {/* ================================================================ */}
         {/* Funding Requests */}
-        {/* ================================================================ */}
-
         <Card>
           <CardHeader
             title="Active Funding Requests"
@@ -817,52 +675,45 @@ const businessHealth = dashboard.businessHealth;
               </Button>
             }
           />
-
           <CardBody className="pt-0">
             <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
               {fundingRequests.map((request) => (
-                <motion.div
-                  key={request.requestId}
-                  initial={{ opacity: 0, y: 8 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.25 }}
+                <div
+                  key={request.requestNumber}
                   className="flex items-center justify-between py-3"
                 >
-                  {/* Left */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono text-[12.5px] font-semibold text-slate-900 dark:text-white">
-                        {request.lenderName}
+                        {request.requestNumber}
                       </span>
-
                       <StatusBadge status={request.status} />
                     </div>
-
                     <p className="mt-1 truncate text-[12px] text-slate-500 dark:text-slate-400">
-                      {request.lenderName}
+                      {request.lenderName || "Open for Bids"}
                     </p>
-
                     <p className="text-[11px] text-slate-400">
-                      {request.interestRate} lender offers
-                      {request.interestRate ? ` • Best ${request.interestRate}%` : ""}
+                      {request.interestRate
+                        ? `Rate: ${request.interestRate}% APR`
+                        : "Competitive bidding"}
                     </p>
                   </div>
-
-                  {/* Right */}
                   <div className="text-right">
                     <div className="font-display text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
-                      {fmtINR(request.requestedAmount, { compact: true })}
+                      {fmtINR(
+                        request.approvedAmount > 0
+                          ? request.approvedAmount
+                          : request.requestedAmount,
+                        { compact: true }
+                      )}
                     </div>
-
                     <div className="mt-1 text-[11px] text-brand-600 dark:text-brand-400">
-                      {request.interestRate}% Advance
+                      Advance Offer
                     </div>
                   </div>
-                </motion.div>
+                </div>
               ))}
             </div>
-
             <Button
               className="mt-5 w-full"
               variant="secondary"
@@ -878,48 +729,7 @@ const businessHealth = dashboard.businessHealth;
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Row Component                                                               */
-/* -------------------------------------------------------------------------- */
-
-function Row({
-  label,
-  value,
-  tone,
-  bold = false,
-}: {
-  label: string;
-  value: string;
-  tone: "success" | "brand" | "danger";
-  bold?: boolean;
-}) {
-  const color =
-    tone === "success"
-      ? "text-success-600 dark:text-success-400"
-      : tone === "danger"
-      ? "text-danger-600 dark:text-danger-400"
-      : "text-brand-600 dark:text-brand-400";
-
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-[12.5px] text-slate-500 dark:text-slate-400">
-        {label}
-      </span>
-
-      <span
-        className={[
-          "font-display tabular-nums",
-          bold ? "text-base font-bold" : "text-sm font-semibold",
-          color,
-        ].join(" ")}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
+/* -------------------  ------------------------------------------------------- */
 /* Status Badge                                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -927,68 +737,39 @@ function StatusBadge({ status }: { status: string }) {
   const statusMap: Record<string, { label: string; className: string }> = {
     paid: {
       label: "Paid",
-      className:
-        "bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-400",
+      className: "bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-400",
     },
     overdue: {
       label: "Overdue",
-      className:
-        "bg-danger-500/10 text-danger-700 dark:bg-danger-500/20 dark:text-danger-400",
+      className: "bg-danger-500/10 text-danger-700 dark:bg-danger-500/20 dark:text-danger-400",
     },
-    sent: {
-      label: "Sent",
-      className:
-        "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300",
+    draft: {
+      label: "Draft",
+      className: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300",
     },
-    viewed: {
-      label: "Viewed",
-      className:
-        "bg-brand-500/10 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400",
+    partially_paid: {
+      label: "Partially Paid",
+      className: "bg-warning-500/10 text-warning-700 dark:bg-warning-500/20 dark:text-warning-400",
     },
-    partial: {
-      label: "Partial",
-      className:
-        "bg-warning-500/10 text-warning-700 dark:bg-warning-500/20 dark:text-warning-400",
+    open_for_bids: {
+      label: "Open for Bids",
+      className: "bg-accent-500/10 text-accent-700 dark:bg-accent-500/20 dark:text-accent-400",
     },
-    financed: {
-      label: "Financed",
-      className:
-        "bg-accent-500/10 text-accent-700 dark:bg-accent-500/20 dark:text-accent-400",
+    bids_received: {
+      label: "Bids Received",
+      className: "bg-brand-500/10 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400",
     },
     funded: {
       label: "Funded",
-      className:
-        "bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-400",
-    },
-    repaid: {
-      label: "Repaid",
-      className:
-        "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300",
-    },
-    listed: {
-      label: "Listed",
-      className:
-        "bg-warning-500/10 text-warning-700 dark:bg-warning-500/20 dark:text-warning-400",
-    },
-    under_review: {
-      label: "Under Review",
-      className:
-        "bg-brand-500/10 text-brand-700 dark:bg-brand-500/20 dark:text-brand-400",
-    },
-    offers_received: {
-      label: "Offers Received",
-      className:
-        "bg-accent-500/10 text-accent-700 dark:bg-accent-500/20 dark:text-accent-400",
+      className: "bg-success-500/10 text-success-700 dark:bg-success-500/20 dark:text-success-400",
     },
   };
 
-  const key = status.toLowerCase();
-
-  const current =
-              statusMap[key] ?? {
-                  label: status.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase()),
-                  className: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300",
-                };
+  const key = status?.toLowerCase() || "draft";
+  const current = statusMap[key] ?? {
+    label: status ? status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Draft",
+    className: "bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-300",
+  };
 
   return (
     <span

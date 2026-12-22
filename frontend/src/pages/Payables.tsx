@@ -1,144 +1,413 @@
-import { useState } from 'react';
-import { Calendar, Clock, Percent, Plus, Search, Sparkles, Wallet } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  CheckCircle2,
+  CreditCard,
+  FileText,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import axiosClient from '../api/axiosClient';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { DataTable, type Column } from '../components/ui/DataTable';
 import { StatusPill } from '../components/ui/Badge';
-import { AiPill, InsightCard } from '../components/InsightCard';
-import { insights, payables, payableAging } from '../lib/data';
-import type { Payable } from '../types';
+import { AiPill } from '../components/InsightCard';
 import { fmtINR } from '../lib/format';
 
+interface PayableItem {
+  id: number;
+  expenseNumber?: string;
+  expenseName: string;
+  vendorName?: string;
+  amount: number;
+  category: string;
+  description?: string;
+  expenseDate: string;
+  status: string;
+}
+
+interface VendorOption {
+  id: number;
+  company?: string;
+  vendorName?: string;
+}
+
 export function Payables() {
-  const [q, setQ] = useState('');
-  const rows = payables.filter((p) => p.vendorName.toLowerCase().includes(q.toLowerCase()) || p.number.toLowerCase().includes(q.toLowerCase()));
+  const [payables, setPayables] = useState<PayableItem[]>([]);
+  const [vendors, setVendors] = useState<VendorOption[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [actionId, setActionId] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
 
-  const totalDue = payables.filter((p) => p.status !== 'paid').reduce((s, p) => s + p.amount, 0);
-  const overdue = payables.filter((p) => p.status === 'overdue').reduce((s, p) => s + p.amount, 0);
-  const discountsAvailable = payables.filter((p) => p.earlyDiscount > 0 && p.status !== 'paid').reduce((s, p) => s + (p.amount * p.earlyDiscount / 100), 0);
+  // Modal State
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [vendorId, setVendorId] = useState<number | ''>('');
+  const [amount, setAmount] = useState<number | ''>('');
+  const [category, setCategory] = useState('Raw Materials');
+  const [expenseName, setExpenseName] = useState('');
+  const [description, setDescription] = useState('');
+  const [expenseDate, setExpenseDate] = useState(() => new Date().toISOString().split('T')[0]);
 
-  const priorityColor: Record<string, string> = {
-    critical: 'bg-danger-500/10 text-danger-600 dark:text-danger-400',
-    high: 'bg-warning-500/10 text-warning-600 dark:text-warning-400',
-    medium: 'bg-brand-500/10 text-brand-600 dark:text-brand-400',
-    low: 'bg-slate-500/10 text-slate-500',
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const [payRes, venRes] = await Promise.all([
+        axiosClient.get<PayableItem[]>('/payables?companyId=1'),
+        axiosClient.get<VendorOption[]>('/vendors').catch(() => ({ data: [] })),
+      ]);
+      setPayables(Array.isArray(payRes.data) ? payRes.data : []);
+      setVendors(Array.isArray(venRes.data) ? venRes.data : []);
+    } catch (err) {
+      console.error('Failed to load payables:', err);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const columns: Column<Payable>[] = [
-    { key: 'number', header: 'Bill #', render: (r) => <span className="font-mono text-[12.5px] font-semibold">{r.number}</span> },
-    { key: 'vendor', header: 'Vendor', render: (r) => (
-      <div className="flex items-center gap-2">
-        <div className="grid h-7 w-7 place-items-center rounded-lg bg-accent-500/10 text-[10px] font-bold text-accent-600 dark:text-accent-400">{r.vendorName.slice(0, 2).toUpperCase()}</div>
-        <span className="text-[12.5px] font-medium">{r.vendorName}</span>
-      </div>
-    ) },
-    { key: 'due', header: 'Due Date', render: (r) => (
-      <div>
-        <div className="text-[12.5px]">{new Date(r.dueOn).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</div>
-        <div className={`text-[11px] ${r.daysToDue < 0 ? 'text-danger-500' : r.daysToDue <= 7 ? 'text-warning-500' : 'text-slate-400'}`}>
-          {r.daysToDue < 0 ? `${Math.abs(r.daysToDue)}d overdue` : r.daysToDue === 0 ? 'due today' : `in ${r.daysToDue}d`}
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const handleCreateBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || !expenseName) return;
+
+    try {
+      setSubmitting(true);
+      await axiosClient.post('/payables', {
+        companyId: 1,
+        vendorId: vendorId === '' ? null : vendorId,
+        expenseName,
+        amount: Number(amount),
+        category,
+        description: description.trim() !== '' ? description : expenseName,
+        expenseDate,
+      });
+      setIsModalOpen(false);
+      setExpenseName('');
+      setAmount('');
+      setDescription('');
+      await fetchData();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? 'Failed to add bill.';
+      alert(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleApprove = async (id: number) => {
+    try {
+      setActionId(id);
+      await axiosClient.put(`/payables/${id}/approve`);
+      await fetchData();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? 'Approval failed.';
+      alert(msg);
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const handlePayNow = async (id: number) => {
+    if (!window.confirm('Execute payout and deduct this bill from your operating cash balance?')) {
+      return;
+    }
+    try {
+      setActionId(id);
+      await axiosClient.put(`/payables/${id}/pay`);
+      await fetchData();
+    } catch (err: any) {
+      const msg = err?.response?.data?.message ?? 'Payment settlement failed.';
+      alert(msg);
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const pendingTotal = payables
+    .filter((p) => p.status !== 'PAID')
+    .reduce((sum, p) => sum + (p.amount ?? 0), 0);
+
+  const paidTotal = payables
+    .filter((p) => p.status === 'PAID')
+    .reduce((sum, p) => sum + (p.amount ?? 0), 0);
+
+  const filtered = payables.filter((p) => {
+    const q = search.toLowerCase();
+    return (
+      (p.expenseName ?? '').toLowerCase().includes(q) ||
+      (p.vendorName ?? '').toLowerCase().includes(q) ||
+      (p.category ?? '').toLowerCase().includes(q) ||
+      (p.expenseNumber ?? '').toLowerCase().includes(q)
+    );
+  });
+
+  const columns: Column<PayableItem>[] = [
+    {
+      key: 'desc',
+      header: 'Bill / Expense',
+      render: (r) => (
+        <div>
+          <div className="text-[12.5px] font-semibold text-white">{r.expenseName}</div>
+          <div className="text-[11px] text-slate-400">
+            {r.vendorName ?? 'Direct Supplier'} · {r.category}
+            {r.expenseNumber ? ` · ${r.expenseNumber}` : ''}
+          </div>
         </div>
-      </div>
-    ) },
-    { key: 'amount', header: 'Amount', align: 'right', render: (r) => <span className="font-display text-[13.5px] font-semibold tabular-nums">{fmtINR(r.amount, { compact: true })}</span> },
-    { key: 'priority', header: 'Priority', align: 'center', render: (r) => (
-      <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold capitalize ${priorityColor[r.priority]}`}>
-        <span className="h-1.5 w-1.5 rounded-full bg-current" /> {r.priority}
-      </span>
-    ) },
-    { key: 'discount', header: 'Early Disc.', align: 'right', render: (r) => r.earlyDiscount > 0 ? (
-      <span className="inline-flex items-center gap-1 rounded-full bg-success-500/10 px-2 py-0.5 text-[11px] font-semibold text-success-600 dark:text-success-400"><Percent size={10} />{r.earlyDiscount}%</span>
-    ) : <span className="text-slate-400">—</span> },
-    { key: 'status', header: 'Status', render: (r) => <StatusPill status={r.status} /> },
-    { key: 'act', header: '', align: 'right', render: (r) => r.status !== 'paid' ? <Button size="sm" variant="secondary">Schedule</Button> : <span className="text-[11px] text-slate-400">settled</span> },
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Bill Date',
+      render: (r) => (
+        <span className="text-[12px] text-slate-300">
+          {r.expenseDate ? new Date(r.expenseDate).toLocaleDateString('en-IN') : 'Today'}
+        </span>
+      ),
+    },
+    {
+      key: 'amount',
+      header: 'Amount',
+      align: 'right',
+      render: (r) => (
+        <span className="font-display text-[13.5px] font-semibold tabular-nums text-white">
+          {fmtINR(r.amount)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (r) => <StatusPill status={(r.status ?? 'PENDING').toLowerCase()} />,
+    },
+    {
+      key: 'actions',
+      header: 'Settlement',
+      align: 'right',
+      render: (r) => (
+        <div className="flex items-center justify-end gap-2">
+          {r.status === 'PENDING' && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={actionId === r.id}
+              icon={<ShieldCheck size={13} />}
+              onClick={() => handleApprove(r.id)}
+            >
+              Approve
+            </Button>
+          )}
+          {r.status !== 'PAID' && (
+            <Button
+              size="sm"
+              disabled={actionId === r.id}
+              icon={<CreditCard size={13} />}
+              onClick={() => handlePayNow(r.id)}
+            >
+              {actionId === r.id ? 'Paying...' : 'Pay Now'}
+            </Button>
+          )}
+          {r.status === 'PAID' && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
+              <CheckCircle2 size={13} /> Settled
+            </span>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Accounts Payable"
-        subtitle="Plan supplier payments, capture early-payment discounts, and optimize cash"
-        badge={<AiPill>AI Payment Planner</AiPill>}
-        actions={<Button size="sm" icon={<Plus size={14} />}>Add Bill</Button>}
+        subtitle="Manage vendor bills, approval workflows, and atomic ledger disbursements"
+        badge={<AiPill>Atomic Outflow Sync</AiPill>}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              icon={<RefreshCw size={13} className={loading ? 'animate-spin' : ''} />}
+              onClick={fetchData}
+            >
+              Refresh
+            </Button>
+            <Button size="sm" icon={<Plus size={14} />} onClick={() => setIsModalOpen(true)}>
+              Add Bill
+            </Button>
+          </div>
+        }
       />
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Card className="p-4"><div className="text-[11px] text-slate-500 dark:text-slate-400">Total Due</div><div className="mt-1 font-display text-xl font-bold tabular-nums">{fmtINR(totalDue, { compact: true })}</div></Card>
-        <Card className="p-4"><div className="text-[11px] text-slate-500 dark:text-slate-400">Overdue</div><div className="mt-1 font-display text-xl font-bold tabular-nums text-danger-600 dark:text-danger-400">{fmtINR(overdue, { compact: true })}</div></Card>
-        <Card className="p-4"><div className="text-[11px] text-slate-500 dark:text-slate-400">Early-Pay Savings</div><div className="mt-1 font-display text-xl font-bold tabular-nums text-success-600 dark:text-success-400">{fmtINR(discountsAvailable, { compact: true })}</div></Card>
-        <Card className="p-4"><div className="text-[11px] text-slate-500 dark:text-slate-400">Avg DPO</div><div className="mt-1 font-display text-xl font-bold tabular-nums">28 days</div></Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* AI payment planner */}
-        <Card className="lg:col-span-2">
-          <CardHeader title="AI Payment Planner" subtitle="Optimized schedule to balance cash & vendor health" icon={<Sparkles size={16} />} action={<AiPill>AI</AiPill>} />
-          <CardBody className="space-y-2.5 pt-3">
-            {[
-              { v: 'Apex Machinery', n: 'AM-2207', amt: 12_80_000, action: 'Pay now', reason: '8d overdue · critical · impacts vendor risk score', tone: 'danger' as const },
-              { v: 'Marlin Yarns', n: 'MY-441', amt: 8_60_000, action: 'Pay by Aug 12', reason: 'Capture 1.5% early discount → save ₹12,900', tone: 'success' as const },
-              { v: 'Trident Supplies', n: 'TR-9982', amt: 14_20_000, action: 'Delay to Aug 14', reason: 'Within terms · frees ₹14.2L for cash gap window', tone: 'brand' as const },
-              { v: 'Bluefreight Logistics', n: 'BF-118', amt: 5_20_000, action: 'Pay by Aug 19', reason: '2% early discount available → save ₹10,400', tone: 'success' as const },
-            ].map((r) => (
-              <div key={r.n} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 p-3.5 dark:border-white/5">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[12.5px] font-semibold">{r.n}</span>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400">· {r.v}</span>
-                  </div>
-                  <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">{r.reason}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-display text-sm font-semibold tabular-nums">{fmtINR(r.amt, { compact: true })}</span>
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${r.tone === 'danger' ? 'bg-danger-500/10 text-danger-600 dark:text-danger-400' : r.tone === 'success' ? 'bg-success-500/10 text-success-600 dark:text-success-400' : 'bg-brand-500/10 text-brand-600 dark:text-brand-400'}`}>{r.action}</span>
-                </div>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-
-        {/* Upcoming due calendar */}
-        <Card>
-          <CardHeader title="Due This Week" subtitle="Next 7 days" icon={<Calendar size={16} />} />
-          <CardBody className="pt-2">
-            <div className="space-y-2.5">
-              {payables.filter((p) => p.daysToDue >= -10 && p.daysToDue <= 7 && p.status !== 'paid').map((p) => (
-                <div key={p.id} className="flex items-center gap-3 rounded-xl border border-slate-200/70 p-3 dark:border-white/5">
-                  <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-center ${p.daysToDue < 0 ? 'bg-danger-500/10 text-danger-600 dark:text-danger-400' : 'bg-brand-500/10 text-brand-600 dark:text-brand-400'}`}>
-                    <Clock size={16} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[12.5px] font-medium">{p.vendorName}</div>
-                    <div className="text-[11px] text-slate-400">{fmtINR(p.amount, { compact: true })} · {p.daysToDue < 0 ? `${Math.abs(p.daysToDue)}d overdue` : `in ${p.daysToDue}d`}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      {/* AI insight */}
-      <Card>
-        <CardHeader title="AI Recommendations" icon={<Sparkles size={16} />} action={<AiPill>2</AiPill>} />
-        <CardBody className="grid gap-3 pt-3 sm:grid-cols-2">
-          {insights.filter((i) => i.category === 'payables').slice(0, 2).map((ins, i) => <InsightCard key={ins.id} insight={ins} index={i} />)}
-        </CardBody>
-      </Card>
-
-      {/* Payables table */}
-      <Card>
-        <CardHeader title="All Payables" subtitle={`${rows.length} bills`} icon={<Wallet size={16} />} action={
-          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-white/10 dark:bg-white/5">
-            <Search size={13} className="text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="w-28 bg-transparent text-[12px] outline-none placeholder:text-slate-400" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card className="p-4">
+          <div className="text-[11px] text-slate-400">Unpaid Payables</div>
+          <div className="mt-1 font-display text-xl font-bold tabular-nums text-amber-400">
+            {fmtINR(pendingTotal, { compact: true })}
           </div>
-        } />
+        </Card>
+        <Card className="p-4">
+          <div className="text-[11px] text-slate-400">Settled Outflows</div>
+          <div className="mt-1 font-display text-xl font-bold tabular-nums text-emerald-400">
+            {fmtINR(paidTotal, { compact: true })}
+          </div>
+        </Card>
+        <Card className="p-4">
+          <div className="text-[11px] text-slate-400">Total Bills Logged</div>
+          <div className="mt-1 font-display text-xl font-bold tabular-nums">{payables.length}</div>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Vendor Bills & Operating Payables"
+          subtitle={`${filtered.length} bills`}
+          icon={<FileText size={16} />}
+          action={
+            <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5">
+              <Search size={13} className="text-slate-400" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search vendor or bill…"
+                className="w-48 bg-transparent text-[12px] outline-none placeholder:text-slate-400"
+              />
+            </div>
+          }
+        />
         <CardBody className="p-0">
-          <DataTable columns={columns} rows={rows} />
+          <DataTable columns={columns} rows={filtered} />
         </CardBody>
       </Card>
+
+      {/* Add Bill Modal */}
+      <AnimatePresence>
+        {isModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 p-6 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-white/5 pb-4">
+                <h3 className="text-base font-bold text-white">Record Vendor Bill</h3>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white/5"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateBill} className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">
+                    Bill Title / Expense Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={expenseName}
+                    onChange={(e) => setExpenseName(e.target.value)}
+                    placeholder="e.g. Cotton Yarn Batch #402"
+                    className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">Vendor</label>
+                  <select
+                    value={vendorId}
+                    onChange={(e) => setVendorId(e.target.value ? Number(e.target.value) : '')}
+                    className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                  >
+                    <option value="">General / Direct Supplier</option>
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.company ?? v.vendorName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300">
+                      Bill Amount (₹) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      required
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value ? Number(e.target.value) : '')}
+                      placeholder="15000"
+                      className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-300">Category</label>
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value)}
+                      className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                    >
+                      <option value="Raw Materials">Raw Materials</option>
+                      <option value="Logistics & Freight">Logistics & Freight</option>
+                      <option value="Cloud & Software">Cloud & Software</option>
+                      <option value="Utilities & Rent">Utilities & Rent</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">Bill Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={expenseDate}
+                    onChange={(e) => setExpenseDate(e.target.value)}
+                    className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">Notes / Description</label>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Optional invoice reference or delivery notes"
+                    className="mt-1 block w-full rounded-xl border border-white/10 bg-slate-800 px-3 py-2 text-xs text-white outline-none focus:border-brand-500"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 border-t border-white/5 pt-3">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setIsModalOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" disabled={submitting}>
+                    {submitting ? 'Saving...' : 'Post Bill'}
+                  </Button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
+
+export default Payables;

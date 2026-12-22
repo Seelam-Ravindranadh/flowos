@@ -139,4 +139,4 @@ public class ExpenseSettlementService {
         }
         return ExpenseCategory.values()[ExpenseCategory.values().length - 1];
     }
-}   
+}

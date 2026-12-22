@@ -9,74 +9,56 @@ interface SidebarProps {
   active: NavKey;
   open: boolean;
   onClose: () => void;
+  onNavigate?: (key: NavKey) => void;
 }
+
+// Canonical path mapping corresponding to AppRoutes.tsx
+const ROUTE_PATHS: Partial<Record<NavKey, string>> = {
+  dashboard: "/dashboard",
+  assistant: "/assistant",
+  forecast: "/forecast",
+  receivables: "/receivables",
+  payables: "/payables",
+  invoices: "/invoices",
+  purchase_orders: "/purchase-orders",
+  vendors: "/vendors",
+  customers: "/customers",
+  credit_score: "/credit-score",
+  funding_marketplace: "/funding-marketplace",
+  analytics: "/analytics",
+  expenses: "/expenses",
+  inventory: "/inventory",
+  tax: "/tax",
+  integrations: "/integrations",
+  banking: "/banking",
+  payments: "/payments",
+  documents: "/documents",
+  notifications: "/notifications",
+  workflows: "/workflows",
+  fraud: "/fraud",
+  reports: "/reports",
+};
 
 export function Sidebar({
   active,
   open,
   onClose,
+  onNavigate,
 }: SidebarProps) {
   const navigate = useNavigate();
 
   const handleNavigate = (key: NavKey) => {
     onClose();
 
-    switch (key) {
-      case "dashboard":
-        navigate("/dashboard");
-        break;
-
-      case "customers":
-        navigate("/customers");
-        break;
-
-      case "reports":
-        navigate("/reports");
-        break;
-
-      case "analytics":
-        navigate("/analytics");
-        break;
-
-      case "assistant":
-        navigate("/assistant");
-        break;
-
-      case "forecast":
-        navigate("/forecast");
-        break;
-
-      case "notifications":
-        navigate("/notifications");
-        break;
-
-      case "receivables":
-        navigate("/receivables");
-        break;
-
-      case "payables":
-        navigate("/payables");
-        break;
-
-      case "invoices":
-        navigate("/invoices");
-        break;
-
-      case "tax":
-        navigate("/tax");
-        break;
-
-      case "fraud":
-        navigate("/fraud");
-        break;
-
-      case "credit_score":
-        navigate("/credit-score");
-        break;
-
-      default:
-        console.warn("Unknown navigation:", key);
+    // 1. Delegate to parent layout callback if provided
+    if (onNavigate) {
+      onNavigate(key);
+      return;
     }
+
+    // 2. Direct React Router navigation fallback
+    const targetPath = ROUTE_PATHS[key] || `/${key.replace(/_/g, "-")}`;
+    navigate(targetPath);
   };
 
   return (
@@ -98,6 +80,7 @@ export function Sidebar({
         {/* Brand */}
         <div className="flex h-16 items-center justify-between px-5">
           <button
+            type="button"
             onClick={() => handleNavigate("dashboard")}
             className="flex items-center gap-2.5"
           >
@@ -115,6 +98,7 @@ export function Sidebar({
           </button>
 
           <button
+            type="button"
             onClick={onClose}
             className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 lg:hidden"
           >
@@ -137,6 +121,7 @@ export function Sidebar({
                 return (
                   <button
                     key={item.key}
+                    type="button"
                     onClick={() => handleNavigate(item.key)}
                     className={cn(
                       "group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition",
@@ -188,7 +173,8 @@ export function Sidebar({
             </div>
           ))}
         </nav>
-                {/* AI Assistant Card */}
+
+        {/* AI Assistant Card */}
         <div className="px-3 pb-3">
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-brand-600 to-accent-600 p-3.5 text-white">
             <div className="absolute -right-4 -top-4 h-16 w-16 rounded-full bg-white/15 blur-xl" />
@@ -204,6 +190,7 @@ export function Sidebar({
               </p>
 
               <button
+                type="button"
                 onClick={() => handleNavigate("assistant")}
                 className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-white/20 px-2.5 py-1.5 text-[12px] font-semibold backdrop-blur transition hover:bg-white/30"
               >
@@ -216,7 +203,6 @@ export function Sidebar({
         {/* Desktop Footer */}
         <div className="hidden border-t border-slate-200/70 px-5 py-3 text-[11px] text-slate-400 dark:border-white/5 lg:flex lg:items-center lg:gap-2">
           <ChevronsLeft size={13} />
-
           Press{" "}
           <kbd className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] dark:bg-white/10">
             ⌘K

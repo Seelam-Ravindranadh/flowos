@@ -27,6 +27,10 @@
   import { Reports } from './pages/Reports';
   import { Integrations } from './pages/Integrations';
 
+  import CreditScore from './pages/CreditScore';
+import AIAssistant from './pages/AIAssistant';
+import Dashboard from './pages/Dashboard';
+
   type View = 'landing' | NavKey;
 
   function App() {
@@ -75,15 +79,19 @@
       case 'reports': return <Reports />;
       case 'integrations': return <Integrations />;
       default: return <Dashboard onNavigate={onNavigate} />;
+      
+      case 'credit_score': return <CreditScore onNavigate={setCurrentRoute} />;
+      case 'assistant': return <AIAssistant />;
+      case 'dashboard':
+      default:
+              return <Dashboard onNavigate={setCurrentRoute} />;
     }
   }
 
   export default App;  */
 
-  import AppRoutes from "./routes/AppRoutes";
+  import AppRoutes from './routes/AppRoutes';
 
-  function App() {
-    return <AppRoutes />;
-  }
-
-  export default App;
+export default function App() {
+  return <AppRoutes />;
+}
