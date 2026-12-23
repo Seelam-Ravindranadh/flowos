@@ -14,6 +14,7 @@ import com.flowos.flowos_api.repository.CompanyRepository;
 import com.flowos.flowos_api.repository.CustomerRepository;
 import com.flowos.flowos_api.repository.InvoiceRepository;
 import com.flowos.flowos_api.repository.VendorRepository;
+import com.flowos.flowos_api.security.TenantSecurityService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +34,7 @@ public class InvoiceService {
     private final CustomerRepository customerRepository;
     private final VendorRepository vendorRepository;
     private final CompanyRepository companyRepository;
+    private final TenantSecurityService tenantSecurityService;
 
     /**
      * Create Invoice - Supports customer sales invoices and vendor bills
@@ -66,11 +68,13 @@ public class InvoiceService {
         // 3. Resolve Company Tenant (explicit ID or fall back to first registered company)
         Company company;
         if (request.getCompanyId() != null) {
+            tenantSecurityService.verifyCompanyAccess(request.getCompanyId());
             company = companyRepository.findById(request.getCompanyId())
                     .orElseThrow(() -> new ResourceNotFoundException("Company not found with id : " + request.getCompanyId()));
         } else {
             company = companyRepository.findAll().stream().findFirst()
                     .orElseThrow(() -> new BadRequestException("No registered company tenant found. Please seed the companies table."));
+            tenantSecurityService.verifyCompanyAccess(company.getId());
         }
 
         BigDecimal amount = request.getAmount() != null ? request.getAmount() : BigDecimal.ZERO;
@@ -148,6 +152,7 @@ public class InvoiceService {
         log.info("Fetching Invoice with Id : {}", id);
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found with id : " + id));
+        tenantSecurityService.verifyCompanyAccess(invoice.getCompany().getId());
         return mapToResponse(invoice);
     }
 
@@ -165,9 +170,13 @@ public class InvoiceService {
     @Transactional(readOnly = true)
     public List<InvoiceResponse> getAllInvoices(Long companyId) {
         log.info("Fetching all invoices (companyId: {})", companyId);
-        List<Invoice> invoices = (companyId != null)
-                ? invoiceRepository.findByCompanyId(companyId)
-                : invoiceRepository.findAll();
+        List<Invoice> invoices;
+        if (companyId != null) {
+            tenantSecurityService.verifyCompanyAccess(companyId);
+            invoices = invoiceRepository.findByCompanyId(companyId);
+        } else {
+            invoices = invoiceRepository.findAll();
+        }
 
         return invoices.stream()
                 .map(this::mapToResponse)
@@ -188,6 +197,7 @@ public class InvoiceService {
 
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found with id : " + id));
+        tenantSecurityService.verifyCompanyAccess(invoice.getCompany().getId());
 
         if (request.getCustomerId() != null) {
             Customer customer = customerRepository.findById(request.getCustomerId())
@@ -231,6 +241,7 @@ public class InvoiceService {
         log.info("Deleting Invoice : {}", id);
         Invoice invoice = invoiceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found with id : " + id));
+        tenantSecurityService.verifyCompanyAccess(invoice.getCompany().getId());
         invoiceRepository.delete(invoice);
         log.info("Invoice Deleted Successfully : {}", invoice.getInvoiceNumber());
         return "Invoice deleted successfully.";

@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
+import com.flowos.flowos_api.security.TenantSecurityService;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,6 +39,7 @@ public class AssistantService {
     private final ExpenseRepository expenseRepository;
     private final PaymentRepository paymentRepository;
     private final ObjectMapper objectMapper;
+    private final TenantSecurityService tenantSecurityService;
 
     @Value("${app.gemini.api-key:}")
     private String geminiApiKey;
@@ -47,6 +49,9 @@ public class AssistantService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> askCopilot(Long companyId, String userPrompt) {
+
+        tenantSecurityService.verifyCompanyAccess(companyId);
+
         Company company = companyRepository.findById(companyId).orElse(null);
         List<Invoice> invoices = invoiceRepository.findByCompanyId(companyId);
         List<Expense> expenses = expenseRepository.findByCompanyId(companyId);
