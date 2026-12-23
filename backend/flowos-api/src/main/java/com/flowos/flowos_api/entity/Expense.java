@@ -1,5 +1,6 @@
 package com.flowos.flowos_api.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.flowos.flowos_api.enums.ExpenseCategory;
 import com.flowos.flowos_api.enums.ExpenseStatus;
 import jakarta.persistence.*;
@@ -49,6 +50,7 @@ public class Expense {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private Company company;
 
     @Column(name = "approved_by")
