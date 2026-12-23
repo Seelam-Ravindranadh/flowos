@@ -1,20 +1,9 @@
-# ---------- Stage 1: Build JAR ----------
-FROM maven:3.9-eclipse-temurin-17 AS builder
-WORKDIR /build
-
-COPY pom.xml .
-RUN mvn dependency:go-offline -B
-
-COPY src ./src
-RUN mvn clean package -DskipTests -B
-
-# ---------- Stage 2: Minimal Runtime ----------
-FROM eclipse-temurin:17-jre-alpine AS runtime
+FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
 RUN addgroup -S flowos && adduser -S flowos -G flowos
 
-COPY --from=builder /build/target/*.jar app.jar
+COPY target/*.jar app.jar
 RUN chown flowos:flowos app.jar
 USER flowos
 
