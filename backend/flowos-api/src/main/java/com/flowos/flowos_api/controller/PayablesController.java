@@ -1,7 +1,9 @@
 package com.flowos.flowos_api.controller;
 
+import com.flowos.flowos_api.dto.PayableResponse;
 import com.flowos.flowos_api.entity.Expense;
 import com.flowos.flowos_api.service.ExpenseSettlementService;
+import com.flowos.flowos_api.service.PayableService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -19,11 +21,12 @@ import java.util.Map;
 public class PayablesController {
 
     private final ExpenseSettlementService expenseSettlementService;
+    private final PayableService payableService;
 
     @GetMapping
     @Operation(summary = "Get all vendor bills & payables for tenant")
-    public ResponseEntity<List<Expense>> getPayables(@RequestParam(defaultValue = "1") Long companyId) {
-        return ResponseEntity.ok(expenseSettlementService.getExpensesByCompany(companyId));
+    public ResponseEntity<List<PayableResponse>> getPayables(@RequestParam(defaultValue = "1") Long companyId) {
+        return ResponseEntity.ok(payableService.getPayables(companyId));
     }
 
     @PostMapping
